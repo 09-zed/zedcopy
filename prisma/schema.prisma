@@ -1,0 +1,617 @@
+// Zedcopy — schéma de données canonique.
+//
+// Ce schéma sert de source de vérité typée pour toutes les entités métier.
+// Supabase gère l'authentification (auth.users) et le Storage ; ce schéma ne
+// modélise que les données applicatives, avec `User.id` référencant
+// `auth.users.id` (synchronisé via un trigger Postgres, voir /database).
+//
+// Migrations : `prisma migrate dev` en local, `prisma migrate deploy` en CI/CD
+// vers Supabase (DATABASE_URL = pooled/pgbouncer, DIRECT_URL = connexion directe
+// requise par les migrations).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────────────────────
+// Organisation, utilisateurs, accès
+// ─────────────────────────────────────────────
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  logoUrl   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships        Membership[]
+  subscription       Subscription?
+  creditBalance      CreditBalance?
+  stores             Store[]
+  competitors        Competitor[]
+  generations        AIGeneration[]
+  shopifyConnections ShopifyConnection[]
+  landingPages       LandingPage[]
+  productSheets      GeneratedProductSheet[]
+  copywritingAssets  CopywritingAsset[]
+  alerts             Alert[]
+  activityLogs       ActivityLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id        String   @id // == auth.users.id (Supabase)
+  email     String   @unique
+  fullName  String?
+  avatarUrl String?
+  createdAt DateTime @default(now())
+
+  memberships  Membership[]
+  activityLogs ActivityLog[]
+
+  @@map("users")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+model Membership {
+  id             String       @id @default(cuid())
+  role           Role         @default(MEMBER)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  createdAt      DateTime     @default(now())
+
+  @@unique([userId, organizationId])
+  @@index([organizationId])
+  @@map("memberships")
+}
+
+// ─────────────────────────────────────────────
+// Facturation & crédits (Feature 10)
+// ─────────────────────────────────────────────
+
+enum PlanTier {
+  FREE
+  STARTER
+  GROWTH
+  SCALE
+  AGENCY
+}
+
+enum SubscriptionStatus {
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  INCOMPLETE
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  organization         Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId       String             @unique
+  stripeCustomerId     String             @unique
+  stripeSubscriptionId String?            @unique
+  stripePriceId        String?
+  plan                 PlanTier           @default(FREE)
+  status               SubscriptionStatus @default(TRIALING)
+  trialEndsAt          DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@map("subscriptions")
+}
+
+model CreditBalance {
+  id              String       @id @default(cuid())
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId  String       @unique
+  balance         Int          @default(0)
+  lifetimeGranted Int          @default(0)
+  lifetimeUsed    Int          @default(0)
+  updatedAt       DateTime     @updatedAt
+
+  transactions CreditTransaction[]
+
+  @@map("credit_balances")
+}
+
+model CreditTransaction {
+  id              String        @id @default(cuid())
+  creditBalance   CreditBalance @relation(fields: [creditBalanceId], references: [id], onDelete: Cascade)
+  creditBalanceId String
+  amount          Int // positif = crédit accordé, négatif = consommation
+  reason          String
+  referenceId     String?
+  createdAt       DateTime      @default(now())
+
+  @@index([creditBalanceId, createdAt])
+  @@map("credit_transactions")
+}
+
+// ─────────────────────────────────────────────
+// Boutiques, produits (Features 1, 7, 8)
+// ─────────────────────────────────────────────
+
+enum StorePlatform {
+  SHOPIFY
+  WOOCOMMERCE
+  OTHER
+}
+
+model Store {
+  id             String        @id @default(cuid())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  url            String
+  domain         String
+  name           String?
+  platform       StorePlatform @default(SHOPIFY)
+  faviconUrl     String?
+  isOwned        Boolean       @default(false) // true = importée via OAuth (Feature 7)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  shopifyConnection ShopifyConnection?
+  analyses          StoreAnalysis[]
+  products          Product[]
+  collections       Collection[]
+  competitor        Competitor?
+
+  @@unique([organizationId, domain])
+  @@index([organizationId])
+  @@map("stores")
+}
+
+enum AnalysisStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model StoreAnalysis {
+  id                     String         @id @default(cuid())
+  store                  Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId                String
+  status                 AnalysisStatus @default(PENDING)
+  productCount           Int?
+  collectionCount        Int?
+  theme                  String?
+  detectedApps           String[]
+  technologies           String[]
+  metaPixelIds           String[]
+  tiktokPixelIds         String[]
+  googleAnalyticsIds     String[]
+  primaryColors          String[]
+  fonts                  String[]
+  currency               String?
+  estimatedMonthlyVisits Int?
+  raw                    Json?
+  error                  String?
+  createdAt              DateTime       @default(now())
+  completedAt            DateTime?
+
+  @@index([storeId, createdAt])
+  @@map("store_analyses")
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId     String
+  externalId  String?
+  title       String
+  description String?  @db.Text
+  vendor      String?
+  productType String?
+  priceMin    Decimal? @db.Decimal(10, 2)
+  priceMax    Decimal? @db.Decimal(10, 2)
+  currency    String   @default("USD")
+  imageUrl    String?
+  images      String[]
+  tags        String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  variants    ProductVariant[]
+  collections CollectionProduct[]
+
+  @@index([storeId])
+  @@map("products")
+}
+
+model ProductVariant {
+  id             String   @id @default(cuid())
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId      String
+  title          String
+  sku            String?
+  price          Decimal  @db.Decimal(10, 2)
+  compareAtPrice Decimal? @db.Decimal(10, 2)
+  inventoryQty   Int?
+  imageUrl       String?
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model Collection {
+  id         String   @id @default(cuid())
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId    String
+  externalId String?
+  title      String
+  handle     String?
+  imageUrl   String?
+  createdAt  DateTime @default(now())
+
+  products CollectionProduct[]
+
+  @@index([storeId])
+  @@map("collections")
+}
+
+model CollectionProduct {
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  collectionId String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productId    String
+
+  @@id([collectionId, productId])
+  @@map("collection_products")
+}
+
+// ─────────────────────────────────────────────
+// Recherche de produits gagnants (Feature 2)
+// ─────────────────────────────────────────────
+
+enum SourcePlatform {
+  ALIEXPRESS
+  AMAZON
+  TEMU
+  SHOPIFY
+}
+
+enum TrendDirection {
+  RISING
+  STABLE
+  DECLINING
+}
+
+model WinningProduct {
+  id                     String          @id @default(cuid())
+  name                   String
+  category               String
+  imageUrl               String?
+  price                  Decimal         @db.Decimal(10, 2)
+  currency               String          @default("USD")
+  country                String?
+  platform               SourcePlatform?
+  growthPercent          Float?
+  aiScore                Int? // 0-100
+  saturationScore        Int? // 0-100
+  estimatedMonthlySales  Int?
+  estimatedMarginPercent Float?
+  trend                  TrendDirection  @default(STABLE)
+  sourceUrl              String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  @@index([category])
+  @@index([aiScore])
+  @@index([growthPercent])
+  @@map("winning_products")
+}
+
+// ─────────────────────────────────────────────
+// Ad Spy (Feature 3)
+// ─────────────────────────────────────────────
+
+enum AdPlatform {
+  META
+  TIKTOK
+  PINTEREST
+}
+
+enum AdFormat {
+  IMAGE
+  VIDEO
+  CAROUSEL
+}
+
+model AdCreative {
+  id             String     @id @default(cuid())
+  brand          String
+  platform       AdPlatform
+  format         AdFormat   @default(IMAGE)
+  mediaUrl       String?
+  thumbnailUrl   String?
+  headline       String?
+  bodyText       String?    @db.Text
+  cta            String?
+  landingUrl     String?
+  estimatedViews Int?
+  firstSeenAt    DateTime?
+  lastSeenAt     DateTime?
+  createdAt      DateTime   @default(now())
+
+  @@index([brand])
+  @@index([platform])
+  @@map("ad_creatives")
+}
+
+// ─────────────────────────────────────────────
+// Générateurs IA (Features 4, 5, 6)
+// ─────────────────────────────────────────────
+
+model GeneratedProductSheet {
+  id             String         @id @default(cuid())
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  sourceUrl      String
+  sourcePlatform SourcePlatform
+  title          String
+  description    String         @db.Text
+  benefits       String[]
+  faq            Json
+  keyFeatures    String[]
+  sellingPoints  String[]
+  seoTitle       String?
+  seoDescription String?
+  sourceImages   String[]
+  createdAt      DateTime       @default(now())
+
+  @@index([organizationId])
+  @@map("generated_product_sheets")
+}
+
+model LandingPage {
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  name           String
+  slug           String
+  sections       Json
+  isPublished    Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organizationId, slug])
+  @@map("landing_pages")
+}
+
+enum CopyAssetType {
+  EMAIL
+  META_AD
+  TIKTOK_AD
+  GOOGLE_AD
+  HOOK
+  UGC_SCRIPT
+  HEADLINE
+  CTA
+  INSTAGRAM_POST
+  LINKEDIN_POST
+}
+
+model CopywritingAsset {
+  id             String        @id @default(cuid())
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  type           CopyAssetType
+  prompt         String?       @db.Text
+  content        String        @db.Text
+  language       String        @default("fr")
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, type])
+  @@map("copywriting_assets")
+}
+
+// ─────────────────────────────────────────────
+// Import & connexion Shopify (Feature 7)
+// ─────────────────────────────────────────────
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model ShopifyConnection {
+  id                    String       @id @default(cuid())
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId        String
+  store                 Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId               String       @unique
+  shopDomain            String       @unique
+  accessTokenCiphertext String // chiffré (AES-GCM) — jamais en clair en base
+  scope                 String
+  installedAt           DateTime     @default(now())
+  uninstalledAt         DateTime?
+
+  importJobs ImportJob[]
+
+  @@map("shopify_connections")
+}
+
+model ImportJob {
+  id                  String            @id @default(cuid())
+  shopifyConnection   ShopifyConnection @relation(fields: [shopifyConnectionId], references: [id], onDelete: Cascade)
+  shopifyConnectionId String
+  status              JobStatus         @default(PENDING)
+  itemsTotal          Int?
+  itemsImported       Int               @default(0)
+  startedAt           DateTime?
+  completedAt         DateTime?
+  error               String?
+
+  @@index([shopifyConnectionId])
+  @@map("import_jobs")
+}
+
+// ─────────────────────────────────────────────
+// Surveillance de concurrents (Feature 8)
+// ─────────────────────────────────────────────
+
+model Competitor {
+  id                    String       @id @default(cuid())
+  organization          Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId        String
+  store                 Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  storeId               String       @unique
+  label                 String?
+  isActive              Boolean      @default(true)
+  checkFrequencyMinutes Int          @default(720)
+  lastCheckedAt         DateTime?
+  createdAt             DateTime     @default(now())
+
+  snapshots CompetitorSnapshot[]
+  events    CompetitorChangeEvent[]
+
+  @@index([organizationId])
+  @@map("competitors")
+}
+
+model CompetitorSnapshot {
+  id           String     @id @default(cuid())
+  competitor   Competitor @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  competitorId String
+  productCount Int?
+  theme        String?
+  raw          Json
+  createdAt    DateTime   @default(now())
+
+  @@index([competitorId, createdAt])
+  @@map("competitor_snapshots")
+}
+
+enum ChangeEventType {
+  PRODUCT_ADDED
+  PRODUCT_REMOVED
+  PRODUCT_MODIFIED
+  PRICE_CHANGED
+  THEME_CHANGED
+  COLLECTION_ADDED
+}
+
+model CompetitorChangeEvent {
+  id           String          @id @default(cuid())
+  competitor   Competitor      @relation(fields: [competitorId], references: [id], onDelete: Cascade)
+  competitorId String
+  type         ChangeEventType
+  summary      String
+  diff         Json?
+  detectedAt   DateTime        @default(now())
+
+  @@index([competitorId, detectedAt])
+  @@map("competitor_change_events")
+}
+
+// ─────────────────────────────────────────────
+// Dashboard, alertes, activité (Feature 9)
+// ─────────────────────────────────────────────
+
+enum AlertType {
+  COMPETITOR_CHANGE
+  ANALYSIS_COMPLETE
+  CREDIT_LOW
+  SUBSCRIPTION
+  IMPORT_COMPLETE
+}
+
+model Alert {
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  type           AlertType
+  title          String
+  message        String
+  link           String?
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, isRead])
+  @@map("alerts")
+}
+
+model ActivityLog {
+  id             String       @id @default(cuid())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userId         String?
+  action         String
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@map("activity_logs")
+}
+
+// ─────────────────────────────────────────────
+// Générations IA — journal transverse (Features IA premium)
+// ─────────────────────────────────────────────
+
+enum AIGenerationKind {
+  PRODUCT_SHEET
+  LANDING_PAGE
+  COPYWRITING
+  MARKETING_ANGLES
+  HOOKS
+  UGC_SCRIPT
+  LOGO
+  BANNER
+  AD_CREATIVE
+  SEO_AUDIT
+  STORE_AUDIT
+  UX_SUGGESTIONS
+  CRO_OPTIMIZATION
+  AB_TEST
+  BUNDLE_SUGGESTION
+  COMPETITIVE_ANALYSIS
+  CHAT
+}
+
+enum AIProvider {
+  OPENAI
+  ANTHROPIC
+  GEMINI
+}
+
+model AIGeneration {
+  id             String           @id @default(cuid())
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String
+  kind           AIGenerationKind
+  provider       AIProvider
+  model          String
+  inputTokens    Int?
+  outputTokens   Int?
+  creditsCost    Int              @default(0)
+  status         JobStatus        @default(COMPLETED)
+  input          Json?
+  output         Json?
+  error          String?
+  createdAt      DateTime         @default(now())
+
+  @@index([organizationId, kind])
+  @@map("ai_generations")
+}

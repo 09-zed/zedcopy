@@ -1,0 +1,219 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --radius: 0.75rem;
+
+  /* Neutral surface scale — deliberately cool/near-black rather than pure gray,
+     to read as "premium dark UI" without leaning on any single competitor's hue. */
+  --background: oklch(0.995 0 0);
+  --foreground: oklch(0.145 0.01 265);
+
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0.01 265);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0.01 265);
+
+  --primary: oklch(0.205 0.02 265);
+  --primary-foreground: oklch(0.985 0 0);
+
+  --secondary: oklch(0.97 0.005 265);
+  --secondary-foreground: oklch(0.205 0.02 265);
+
+  --muted: oklch(0.97 0.005 265);
+  --muted-foreground: oklch(0.5 0.02 265);
+
+  --accent: oklch(0.62 0.19 262);
+  --accent-foreground: oklch(0.985 0 0);
+
+  --brand: oklch(0.62 0.19 262);
+  --brand-foreground: oklch(0.985 0 0);
+
+  --success: oklch(0.63 0.15 155);
+  --warning: oklch(0.75 0.15 80);
+  --destructive: oklch(0.6 0.22 25);
+  --destructive-foreground: oklch(0.985 0 0);
+
+  --border: oklch(0.92 0.005 265);
+  --input: oklch(0.92 0.005 265);
+  --ring: oklch(0.62 0.19 262 / 0.5);
+
+  --chart-1: oklch(0.62 0.19 262);
+  --chart-2: oklch(0.7 0.15 190);
+  --chart-3: oklch(0.75 0.15 80);
+  --chart-4: oklch(0.63 0.15 155);
+  --chart-5: oklch(0.63 0.22 25);
+
+  --sidebar: oklch(0.985 0.003 265);
+  --sidebar-foreground: oklch(0.145 0.01 265);
+  --sidebar-border: oklch(0.92 0.005 265);
+
+  --glass-bg: oklch(1 0 0 / 0.6);
+  --glass-border: oklch(1 0 0 / 0.3);
+  --shadow-color: 265 20% 10%;
+}
+
+.dark {
+  --background: oklch(0.135 0.012 265);
+  --foreground: oklch(0.96 0.005 265);
+
+  --card: oklch(0.17 0.012 265);
+  --card-foreground: oklch(0.96 0.005 265);
+
+  --popover: oklch(0.17 0.012 265);
+  --popover-foreground: oklch(0.96 0.005 265);
+
+  --primary: oklch(0.96 0.005 265);
+  --primary-foreground: oklch(0.17 0.012 265);
+
+  --secondary: oklch(0.22 0.012 265);
+  --secondary-foreground: oklch(0.96 0.005 265);
+
+  --muted: oklch(0.22 0.012 265);
+  --muted-foreground: oklch(0.65 0.015 265);
+
+  --accent: oklch(0.7 0.17 262);
+  --accent-foreground: oklch(0.145 0.01 265);
+
+  --brand: oklch(0.7 0.17 262);
+  --brand-foreground: oklch(0.145 0.01 265);
+
+  --success: oklch(0.72 0.16 155);
+  --warning: oklch(0.8 0.16 80);
+  --destructive: oklch(0.65 0.2 25);
+  --destructive-foreground: oklch(0.145 0.01 265);
+
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(0.7 0.17 262 / 0.5);
+
+  --chart-1: oklch(0.7 0.17 262);
+  --chart-2: oklch(0.75 0.14 190);
+  --chart-3: oklch(0.8 0.16 80);
+  --chart-4: oklch(0.72 0.16 155);
+  --chart-5: oklch(0.68 0.2 25);
+
+  --sidebar: oklch(0.15 0.012 265);
+  --sidebar-foreground: oklch(0.96 0.005 265);
+  --sidebar-border: oklch(1 0 0 / 0.08);
+
+  --glass-bg: oklch(0.2 0.01 265 / 0.55);
+  --glass-border: oklch(1 0 0 / 0.08);
+  --shadow-color: 265 60% 2%;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+
+  --radius-sm: calc(var(--radius) - 0.35rem);
+  --radius-md: calc(var(--radius) - 0.15rem);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 0.35rem);
+  --radius-2xl: calc(var(--radius) + 0.75rem);
+
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-accordion-down: accordion-down 0.2s ease-out;
+  --animate-accordion-up: accordion-up 0.2s ease-out;
+
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  @keyframes accordion-down {
+    from {
+      height: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+    }
+  }
+
+  @keyframes accordion-up {
+    from {
+      height: var(--radix-accordion-content-height);
+    }
+    to {
+      height: 0;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
+  }
+}
+
+@layer utilities {
+  .glass {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+  }
+
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, var(--border) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+
+  .shadow-premium {
+    box-shadow:
+      0 1px 2px hsl(var(--shadow-color) / 0.06),
+      0 8px 24px -8px hsl(var(--shadow-color) / 0.18),
+      0 24px 48px -24px hsl(var(--shadow-color) / 0.24);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+}
